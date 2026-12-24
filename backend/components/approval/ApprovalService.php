@@ -106,7 +106,8 @@ class ApprovalService {
         $contributorId = (int) $submission['contributor_id'];
 
         if ($decision === 'approved') {
-            // IResourcePublishing: only approved resources become public.
+            // IResourcePublishing: only approved resources become public;
+            // also moves the PDF from pending/ into its collection folder.
             PublishingService::publishApprovedResource((int) $submission['resource_id'], $submission['resource_type']);
 
             // INotification: inform the contributor.
@@ -115,6 +116,12 @@ class ApprovalService {
                 'Your submission was approved and is now published.'
             );
         } else {
+            // Clean up the pending PDF file so the directory stays tidy.
+            $resource = ResourceService::getResourceSummary($submission['resource_type'], (int) $submission['resource_id']);
+            if ($resource) {
+                PublishingService::deletePendingFile($resource['file_name']);
+            }
+
             NotificationService::sendNotification(
                 $contributorId,
                 'Your submission was rejected: ' . $rejectionReason

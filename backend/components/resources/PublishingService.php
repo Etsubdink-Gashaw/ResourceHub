@@ -17,9 +17,11 @@ class PublishingService {
     /**
      * IResourcePublishing: publishApprovedResource(resourceId, type)
      *
-     * Moves an existing resource record into public availability by
-     * setting status = 'approved'. Idempotent; returns false when the
-     * resource does not exist.
+     * Sets status = 'approved' and moves the PDF from pending/ into the
+     * appropriate collection folder (bigBooks/ for books, handouts/ for
+     * handouts). Idempotent — if the file is already in its collection
+     * folder (operator-registered resource) the move is skipped safely.
+     * Returns false when the resource does not exist.
      *
      * @return bool
      */
@@ -29,15 +31,60 @@ class PublishingService {
             return false;
         }
 
-        $stmt = RH_DB::get()->prepare("SELECT id FROM $table WHERE id = ? LIMIT 1");
+        $stmt = RH_DB::get()->prepare("SELECT id, file_name, file_path FROM $table WHERE id = ? LIMIT 1");
         $stmt->execute([(int) $resourceId]);
-        if (!$stmt->fetch()) {
+        $row = $stmt->fetch();
+        if (!$row) {
             return false;
         }
 
-        $update = RH_DB::get()->prepare("UPDATE $table SET status = 'approved' WHERE id = ?");
-        $update->execute([(int) $resourceId]);
+        // Move the PDF from pending/ into its collection folder when it was
+        // submitted through the upload endpoint (path contains 'pending/').
+        $backendDir = dirname(dirname(__DIR__));
+        $collection = $type === 'book' ? 'bigBooks' : 'handouts';
+        $collectionDir = $backendDir . '/Bookscollection/' . $collection . '/';
+        $pendingPath   = $backendDir . '/Bookscollection/pending/' . $row['file_name'];
+
+        $newPath = null;
+        if (is_file($pendingPath)) {
+            if (!is_dir($collectionDir)) {
+                mkdir($collectionDir, 0755, true);
+            }
+            $dest = $collectionDir . $row['file_name'];
+            if (rename($pendingPath, $dest)) {
+                $newPath = 'Bookscollection/' . $collection . '/' . $row['file_name'];
+            }
+        }
+
+        $update = RH_DB::get()->prepare(
+            $newPath !== null
+                ? "UPDATE $table SET status = 'approved', file_path = ? WHERE id = ?"
+                : "UPDATE $table SET status = 'approved' WHERE id = ?"
+        );
+        if ($newPath !== null) {
+            $update->execute([$newPath, (int) $resourceId]);
+        } else {
+            $update->execute([(int) $resourceId]);
+        }
+
         return true;
+    }
+
+    /**
+     * Delete a pending PDF when its submission is rejected.
+     * Called by ApprovalService; Resource Management owns the file paths.
+     *
+     * @return void
+     */
+    public static function deletePendingFile($fileName) {
+        $fileName = basename((string) $fileName);
+        if ($fileName === '' || $fileName === '.') {
+            return;
+        }
+        $path = dirname(dirname(__DIR__)) . '/Bookscollection/pending/' . $fileName;
+        if (is_file($path)) {
+            @unlink($path);
+        }
     }
 
     /**
