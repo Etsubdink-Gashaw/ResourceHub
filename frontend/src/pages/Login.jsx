@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import Navigate from "../component/Nav";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import Footer from "../component/Footer";
+import { useAuth } from "../auth/AuthContext";
 
 function Login() {
   const [user, setUser] = useState("");
@@ -9,35 +10,30 @@ function Login() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+
+  const { login } = useAuth();
+  const navigate = useNavigate();
 
   const handleInput = (e, type) => {
+    setError("");
+    setMsg("");
     switch (type) {
       case "user":
-        setError("");
         setUser(e.target.value);
-        if (e.target.value === "") {
-          setError("User field is empty");
-        }
         break;
       case "email":
-        setError("");
         setEmail(e.target.value);
-        if (e.target.value === "") {
-          setError("Email is empty");
-        }
         break;
       case "password":
-        setError("");
         setPassword(e.target.value);
-        if (e.target.value === "") {
-          setError("Password field is empty");
-        }
         break;
       default:
+        break;
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!user || !email || !password) {
@@ -48,45 +44,25 @@ function Login() {
 
     setError("");
     setMsg("Logging in...");
+    setIsLoading(true);
 
-    fetch("http://localhost/loginphp/login.php", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        user: user,
-        email: email,
-        password: password,
-      }),
-    })
-      .then(async (response) => {
-        const text = await response.text();
-        console.log("Raw response:", text);
-        try {
-          const json = JSON.parse(text);
-          if (
-            json.result === "Invalid username!" ||
-            json.result === "Invalid email!" ||
-            json.result === "Invalid password!"
-          ) {
-            setError(json.result);
-            setMsg("");
-          } else {
-            setMsg(json.result);
-            setError("");
-          }
-        } catch (err) {
-          setError("JSON parse error: " + text.slice(0, 100));
-        }
-      })
-      .catch((err) => {
-        setError("Fetch error: " + err.message);
-      });
-    setUser("");
-    setEmail("");
-    setPassword("");
-
+    try {
+      // Delegates to the shared API client; the backend returns a bearer
+      // token on success and a failure reason otherwise.
+      await login(user, email, password);
+      setMsg("Logged in successfully!");
+      setUser("");
+      setEmail("");
+      setPassword("");
+      // Stay on an existing route; the old code linked to a nonexistent
+      // /logindestination route.
+      navigate("/");
+    } catch (err) {
+      setError(err.message || "Login failed. Please try again.");
+      setMsg("");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -135,8 +111,12 @@ function Login() {
             />
             <br />
             <br />
-            <button className="h-6 w-full bg-green-500 rounded"> 
-              <Link to="logindestination">Login</Link>
+            <button
+              type="submit"
+              className="h-8 w-full bg-green-500 rounded hover:bg-green-600 disabled:bg-gray-400"
+              disabled={isLoading}
+            >
+              {isLoading ? "Logging in..." : "Login"}
             </button>
             <p className="mt-4 text-sm">Don't have an account
               <Link to="/signup" className="text-blue-400"> signup</Link>

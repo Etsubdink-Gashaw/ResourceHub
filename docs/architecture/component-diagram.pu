@@ -1,0 +1,122 @@
+@startuml ResourceHub Component Diagram
+title ResourceHub — Component-Based Modular Monolith\n(ball-and-socket notation)
+
+skinparam componentStyle uml2
+skinparam linetype ortho
+hide empty members
+
+' ---------------------------------------------------------------------------
+' Components
+' ---------------------------------------------------------------------------
+
+component "React Frontend\n(presentation only)" as FE
+
+component "Identity & Access" as ID
+component "Academic Catalog" as AC
+component "Resource Management\n(books + handouts)" as RM
+component "Approval Workflow" as AW
+component "Notification" as NO
+component "Reporting\n(no tables of its own)" as RP
+
+database "MySQL — resourcehub" as DB
+
+' ---------------------------------------------------------------------------
+' Provided interfaces (sockets) attached to their provider components
+' ---------------------------------------------------------------------------
+
+interface "IAuthorization" as IAuthP
+interface "IUserStatistics" as IUStatP
+interface "ICourseLookup" as ICourseP
+interface "IAcademicData" as IAcadP
+interface "IResourcePublishing" as IPubP
+interface "IResourceStatistics" as IResStatP
+interface "INotification" as INotifP
+interface "IApprovalStatistics" as IAppStatP
+
+ID -up- IAuthP
+ID -up- IUStatP
+AC -up- ICourseP
+AC -up- IAcadP
+RM -up- IPubP
+RM -up- IResStatP
+NO -up- INotifP
+AW -up- IAppStatP
+
+' ---------------------------------------------------------------------------
+' Required interfaces (balls) attached to their consuming components,
+' joined to the matching socket with assembly connectors -(0-
+' ---------------------------------------------------------------------------
+
+interface "IAuthorization" as IAuthR
+interface "ICourseLookup" as ICourseR
+interface "IResourcePublishing" as IPubR
+interface "INotification" as INotifR
+interface "IUserStatistics" as IUStatR
+interface "IResourceStatistics" as IResStatR
+interface "IApprovalStatistics" as IAppStatR
+interface "IAcademicData" as IAcadR
+
+AW -up- IAuthR
+RM -up- ICourseR
+AW -up- IPubR
+AW -up- INotifR
+RP -up- IUStatR
+RP -up- IResStatR
+RP -up- IAppStatR
+RP -up- IAcadR
+
+IAuthP -(0- IAuthR
+ICourseP -(0- ICourseR
+IPubP -(0- IPubR
+INotifP -(0- INotifR
+IUStatP -(0- IUStatR
+IResStatP -(0- IResStatR
+IAppStatP -(0- IAppStatR
+IAcadP -(0- IAcadR
+
+' ---------------------------------------------------------------------------
+' Frontend consumes each backend component through its REST surface
+' (HTTP/JSON, not the internal interfaces)
+' ---------------------------------------------------------------------------
+
+FE -down-> ID : REST (auth)
+FE -down-> AC : REST (catalog)
+FE -down-> RM : REST (resources,\ndownloads)
+FE -down-> AW : REST (submissions)
+FE -down-> NO : REST (notifications)
+FE -down-> RP : REST (reports)
+
+' ---------------------------------------------------------------------------
+' Table ownership (each component writes only its own tables)
+' ---------------------------------------------------------------------------
+
+ID .. DB : login
+AC .. DB : departments, courses
+RM .. DB : books_table, handouts_table
+AW .. DB : submissions, approval_decisions
+NO .. DB : notifications
+RP .. DB : aggregates via interfaces only
+
+note bottom of RP
+  Reporting owns no business tables; every figure is requested through
+  IUserStatistics, IResourceStatistics, IApprovalStatistics, and IAcademicData.
+end note
+
+legend right
+  Architectural rules
+  1. Components are cohesive: each owns its business logic.
+  2. Loose coupling between components.
+  3. Cross-component calls use the shown interfaces only;
+     no component writes another component's tables.
+  4. Modular monolith: one PHP deployment, one MySQL database.
+  5. Existing functionality is reused, not duplicated.
+  6. Books and handouts stay resource types inside Resource Management.
+  7. React is presentation and interaction only.
+  8. Permissions are enforced on the backend.
+  9. Only approved resources become publicly accessible.
+  10. Reporting requests statistics from the responsible components.
+  --
+  Internal-interface details: docs/interfaces.md
+  REST contract: docs/openapi.yaml
+end legend
+@enduml

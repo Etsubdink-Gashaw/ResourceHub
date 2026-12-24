@@ -7,6 +7,8 @@ frontend/node_modules/
 
 # local backend secrets
 backend/db_config.php
+db/db_config.php
+backend/log.txt
 
 # testing
 /coverage
@@ -16,6 +18,7 @@ backend/db_config.php
 
 # misc
 .DS_Store
+frontend/.env
 .env.local
 .env.development.local
 .env.test.local

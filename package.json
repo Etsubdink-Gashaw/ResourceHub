@@ -1,0 +1,12 @@
+{
+  "name": "resourcehub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "University academic resource platform (React + PHP + MySQL) organized as a component-based modular monolith.",
+  "scripts": {
+    "test": "node tests/smoke-check.mjs && node tests/integration/api.test.mjs",
+    "test:smoke": "node tests/smoke-check.mjs",
+    "test:integration": "node tests/integration/api.test.mjs",
+    "test:php": "php tests/php/run_tests.php"
+  }
+}

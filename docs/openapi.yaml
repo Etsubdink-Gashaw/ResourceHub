@@ -1,0 +1,562 @@
+openapi: 3.0.3
+info:
+  title: ResourceHub API
+  version: 1.0.0
+  description: >-
+    REST surface of the ResourceHub modular monolith. The backend is organized
+    into six components (Identity & Access, Academic Catalog, Resource
+    Management, Approval Workflow, Notification, Reporting); each endpoint
+    below is a thin adapter over one of them, and component-to-component calls
+    use the internal interfaces documented in docs/interfaces.md rather than
+    these HTTP routes. All endpoints emit JSON errors of the form
+    {"error": "message"} with a matching status code, except the legacy auth
+    endpoints, which keep their original {"result": "message"} shape.
+servers:
+  - url: http://localhost/ResourceHub-1/backend
+    description: XAMPP local development
+  - url: http://localhost/backend
+    description: Docker single-origin deployment
+# Global default: endpoints are public unless they declare BearerAuth.
+security: []
+tags:
+  - name: auth
+    description: Registration, login, and token verification
+  - name: catalog
+    description: Academic structure served by the Academic Catalog component
+  - name: resources
+    description: Public listing and search of approved resources
+  - name: downloads
+    description: Legacy lookups and approved PDF delivery
+  - name: submissions
+    description: Contributor submissions and admin review decisions
+  - name: notifications
+    description: Per-user notification delivery and read state
+  - name: reports
+    description: Admin statistics datasets and exports
+
+paths:
+  /login.php:
+    post:
+      tags: [auth]
+      summary: Authenticate with username, email, and password
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user, email, password]
+              properties:
+                user: { type: string }
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Authenticated; a bearer token and user record are returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginSuccess' }
+        '400': { $ref: '#/components/responses/BadRequestResult' }
+        '401': { $ref: '#/components/responses/BadRequestResult' }
+
+  /signup.php:
+    post:
+      tags: [auth]
+      summary: Register a new student account
+      operationId: signup
+      description: Accounts are always created with role student and status active; client-supplied roles are ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user, email, password, confirm_password]
+              properties:
+                user: { type: string, minLength: 3 }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                confirm_password: { type: string }
+      responses:
+        '201': { $ref: '#/components/responses/ResultMessage' }
+        '400': { $ref: '#/components/responses/BadRequestResult' }
+        '409': { $ref: '#/components/responses/BadRequestResult' }
+
+  /api/auth.php:
+    get:
+      tags: [auth]
+      summary: Verify a bearer token and return the authenticated user
+      operationId: verifyToken
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Token verified
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/UserPublic' }
+        '401': { $ref: '#/components/responses/ErrorJson' }
+        '403': { $ref: '#/components/responses/ErrorJson' }
+
+  /api/catalog.php:
+    get:
+      tags: [catalog]
+      summary: Academic structure (departments, years, semesters, courses)
+      operationId: getCatalog
+      parameters:
+        - in: query
+          name: year
+          schema: { type: integer, minimum: 1, maximum: 6 }
+          description: Return only this year's semester blocks
+      responses:
+        '200':
+          description: Full structure, or one year when the year parameter is present
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogResponse' }
+        '400': { $ref: '#/components/responses/ErrorJson' }
+
+  /api/resources.php:
+    get:
+      tags: [resources]
+      summary: List publicly available (approved) resources
+      operationId: listResources
+      parameters:
+        - in: query
+          name: type
+          required: true
+          schema: { type: string, enum: [book, handout] }
+        - in: query
+          name: year
+          schema: { type: integer, minimum: 1, maximum: 6 }
+        - in: query
+          name: course_id
+          schema: { type: integer }
+          description: Catalog course id, resolved through ICourseLookup
+        - in: query
+          name: course_name
+          schema: { type: string }
+          description: Fuzzy course name, canonicalized through ICourseLookup when a year is given
+      responses:
+        '200':
+          description: Approved resource metadata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResourceList' }
+        '400': { $ref: '#/components/responses/ErrorJson' }
+        '404': { $ref: '#/components/responses/ErrorJson' }
+
+  /pdf_files.php:
+    post:
+      tags: [downloads]
+      summary: Legacy book search returning a download URL
+      operationId: searchBooks
+      description: Returns the first approved match and the total approved match count.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [course_name]
+              properties:
+                course_name: { type: string }
+      responses:
+        '200':
+          description: Match found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  file_info:
+                    type: object
+                    properties:
+                      file_name: { type: string }
+                      file_path: { type: string }
+                  download_url: { type: string }
+                  match_count: { type: integer }
+        '400': { $ref: '#/components/responses/ErrorJson' }
+        '404':
+          description: No approved resources matched; known approved course names are listed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: { type: string }
+                  available_courses:
+                    type: array
+                    items: { type: string }
+
+  /download_handouts.php:
+    post:
+      tags: [downloads]
+      summary: Legacy handout lookup returning a download URL
+      operationId: searchHandouts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [course_name]
+              properties:
+                course_name: { type: string }
+                chapter: { type: integer, nullable: true }
+      responses:
+        '200':
+          description: Match found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  download_url: { type: string }
+                  file_name: { type: string }
+                  match_count: { type: integer }
+        '400': { $ref: '#/components/responses/ErrorJson' }
+        '404': { $ref: '#/components/responses/ErrorJson' }
+
+  /download.php:
+    get:
+      tags: [downloads]
+      summary: Stream an approved book PDF
+      operationId: downloadBook
+      description: Returns 404 for pending or rejected resources; successful deliveries increment download_count.
+      parameters:
+        - in: query
+          name: file_name
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: PDF binary stream with attachment headers
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ErrorJson' }
+        '404': { $ref: '#/components/responses/ErrorJson' }
+
+  /download_handout.php:
+    get:
+      tags: [downloads]
+      summary: Stream an approved handout PDF
+      operationId: downloadHandout
+      parameters:
+        - in: query
+          name: id
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: PDF binary stream with attachment headers
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ErrorJson' }
+        '404': { $ref: '#/components/responses/ErrorJson' }
+
+  /api/submissions.php:
+    get:
+      tags: [submissions]
+      summary: Admin review queue (pending submissions)
+      operationId: listPendingSubmissions
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [pending] }
+          description: Only status=pending is supported
+      responses:
+        '200':
+          description: Pending submissions with resource and contributor metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: { type: integer }
+                  submissions:
+                    type: array
+                    items: { $ref: '#/components/schemas/QueueItem' }
+        '400': { $ref: '#/components/responses/ErrorJson' }
+        '401': { $ref: '#/components/responses/ErrorJson' }
+        '403': { $ref: '#/components/responses/ErrorJson' }
+    post:
+      tags: [submissions]
+      summary: Create a submission (contributor) or record a decision (admin)
+      operationId: submissionAction
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/SubmissionCreate'
+                - $ref: '#/components/schemas/SubmissionDecide'
+      responses:
+        '200':
+          description: Decision recorded (approve publishes the resource and notifies the contributor)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  decision: { type: string, enum: [approved, rejected] }
+        '201':
+          description: Submission opened
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  submission_id: { type: integer }
+                  resource_id: { type: integer }
+        '400': { $ref: '#/components/responses/ErrorJson' }
+        '401': { $ref: '#/components/responses/ErrorJson' }
+        '403': { $ref: '#/components/responses/ErrorJson' }
+        '404': { $ref: '#/components/responses/ErrorJson' }
+        '409': { $ref: '#/components/responses/ErrorJson' }
+
+  /api/notifications.php:
+    get:
+      tags: [notifications]
+      summary: List the caller's notifications
+      operationId: listNotifications
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Notifications newest first, with unread count
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: { type: integer }
+                  unread: { type: integer }
+                  notifications:
+                    type: array
+                    items: { $ref: '#/components/schemas/Notification' }
+        '401': { $ref: '#/components/responses/ErrorJson' }
+    post:
+      tags: [notifications]
+      summary: Mark one of the caller's notifications as read
+      operationId: markNotificationRead
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, notification_id]
+              properties:
+                action: { type: string, enum: [mark_read] }
+                notification_id: { type: integer }
+      responses:
+        '200': { $ref: '#/components/responses/ErrorJson' }
+        '400': { $ref: '#/components/responses/ErrorJson' }
+        '401': { $ref: '#/components/responses/ErrorJson' }
+        '404': { $ref: '#/components/responses/ErrorJson' }
+
+  /api/reports.php:
+    get:
+      tags: [reports]
+      summary: Report dataset (admin), optionally exported
+      operationId: getReport
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: query
+          name: dataset
+          required: true
+          schema: { type: string, enum: [users, resources, approvals, academic] }
+        - in: query
+          name: export
+          schema: { type: string, enum: [xlsx, csv] }
+          description: When present, returns a downloadable workbook/CSV instead of JSON
+      responses:
+        '200':
+          description: JSON payload, or an xlsx/CSV download when export is set
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dataset: { type: string }
+                  data: { type: object }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/ErrorJson' }
+        '401': { $ref: '#/components/responses/ErrorJson' }
+        '403': { $ref: '#/components/responses/ErrorJson' }
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: HMAC-signed token issued by POST /login.php
+
+  responses:
+    ErrorJson:
+      description: Structured error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadRequestResult:
+      description: Validation or authentication failure (legacy result shape)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ResultMessage' }
+    ResultMessage:
+      description: Legacy result message
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ResultMessage' }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+
+    ResultMessage:
+      type: object
+      required: [result]
+      properties:
+        result: { type: string }
+
+    UserPublic:
+      type: object
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        email: { type: string }
+        role: { type: string, enum: [student, contributor, admin] }
+
+    LoginSuccess:
+      type: object
+      properties:
+        result: { type: string }
+        token: { type: string }
+        user: { $ref: '#/components/schemas/UserPublic' }
+
+    CatalogCourse:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+
+    CatalogSemester:
+      type: object
+      properties:
+        semester: { type: integer }
+        course_count: { type: integer }
+        courses:
+          type: array
+          items: { $ref: '#/components/schemas/CatalogCourse' }
+
+    CatalogYear:
+      type: object
+      properties:
+        year: { type: integer }
+        semesters:
+          type: array
+          items: { $ref: '#/components/schemas/CatalogSemester' }
+
+    CatalogDepartment:
+      type: object
+      properties:
+        department: { type: string }
+        years:
+          type: array
+          items: { $ref: '#/components/schemas/CatalogYear' }
+
+    CatalogResponse:
+      oneOf:
+        - type: object
+          properties:
+            departments:
+              type: array
+              items: { $ref: '#/components/schemas/CatalogDepartment' }
+        - type: object
+          properties:
+            year: { type: integer }
+            semesters:
+              type: array
+              items: { $ref: '#/components/schemas/CatalogSemester' }
+
+    Resource:
+      type: object
+      properties:
+        id: { type: integer }
+        type: { type: string, enum: [book, handout] }
+        file_name: { type: string }
+        year: { type: integer }
+        course_name: { type: string }
+        chapter: { type: integer, nullable: true }
+        file_size_mb: { type: number, nullable: true }
+        download_count: { type: integer }
+
+    ResourceList:
+      type: object
+      properties:
+        type: { type: string }
+        year: { type: integer, nullable: true }
+        course: { type: string, nullable: true }
+        count: { type: integer }
+        resources:
+          type: array
+          items: { $ref: '#/components/schemas/Resource' }
+
+    QueueItem:
+      type: object
+      properties:
+        submission_id: { type: integer }
+        resource_type: { type: string, enum: [book, handout] }
+        resource_id: { type: integer }
+        file_name: { type: string }
+        year: { type: integer }
+        course_name: { type: string }
+        chapter: { type: integer, nullable: true }
+        contributor: { type: string }
+        contributor_id: { type: integer }
+        submitted_at: { type: string }
+
+    SubmissionCreate:
+      type: object
+      properties:
+        resource_type: { type: string, enum: [book, handout] }
+        resource_id: { type: integer }
+        year: { type: integer }
+        course_name: { type: string }
+        file_name: { type: string }
+        chapter: { type: integer }
+
+    SubmissionDecide:
+      type: object
+      required: [action, submission_id, decision]
+      properties:
+        action: { type: string, enum: [decide] }
+        submission_id: { type: integer }
+        decision: { type: string, enum: [approved, rejected] }
+        rejection_reason: { type: string }
+
+    Notification:
+      type: object
+      properties:
+        id: { type: integer }
+        message: { type: string }
+        is_read: { type: boolean }
+        created_at: { type: string }

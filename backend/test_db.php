@@ -1,18 +1,17 @@
-
 <?php
+
 $db = require __DIR__ . '/db_config.php';
 
-$conn = new mysqli(
-    $db['host'],
-    $db['username'],
-    $db['password'],
-    $db['dbname']
-);
+try {
+    $conn = new PDO(
+        "mysql:host={$db['host']};dbname={$db['dbname']};charset=utf8mb4",
+        $db['username'],
+        $db['password']
+    );
 
-if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error);
+    $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+
+    echo "Database connection successful!";
+} catch (PDOException $e) {
+    echo "Database connection failed: " . $e->getMessage();
 }
-
-echo "SUCCESS: PHP connected to MySQL!";
-
-$conn->close();

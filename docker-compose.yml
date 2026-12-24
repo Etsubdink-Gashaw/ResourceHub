@@ -1,0 +1,94 @@
+version: "3.9"
+
+# ResourceHub — single-command deployment.
+# Services: MySQL database, PHP/Apache API, React/nginx frontend.
+#
+# Clean start:
+#   docker compose up --build
+#
+# After the first successful start the schema and seed have been applied;
+# subsequent restarts skip the seed steps because seed.sql uses INSERT IGNORE.
+#
+# Bookscollection PDFs are mounted from a named volume so operator-added
+# files survive container rebuilds.
+
+services:
+
+  # -------------------------------------------------------------------------
+  # db — MySQL 8.0, initialised from db/schema.sql and db/seed.sql.
+  # Both files are mounted into /docker-entrypoint-initdb.d/ so the official
+  # MySQL image applies them on a fresh data volume automatically.
+  # -------------------------------------------------------------------------
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:-resourcehub_root}"
+      MYSQL_DATABASE: resourcehub
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+    networks:
+      - rh_net
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost",
+             "-uroot", "-p${DB_ROOT_PASSWORD:-resourcehub_root}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # -------------------------------------------------------------------------
+  # api — PHP 8.2 + Apache serving backend/.
+  # db_config.php is written at startup from environment variables by the
+  # entrypoint script; the actual file is excluded from the image via
+  # .dockerignore.
+  # -------------------------------------------------------------------------
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_NAME: resourcehub
+      DB_USER: root
+      DB_PASS: "${DB_ROOT_PASSWORD:-resourcehub_root}"
+      RH_JWT_SECRET: "${RH_JWT_SECRET:-change-me-in-production}"
+    volumes:
+      # PDF collections survive image rebuilds.
+      - book_pdfs:/var/www/html/backend/Bookscollection/bigBooks
+      - handout_pdfs:/var/www/html/backend/Bookscollection/handouts
+      - pending_pdfs:/var/www/html/backend/Bookscollection/pending
+    networks:
+      - rh_net
+
+  # -------------------------------------------------------------------------
+  # frontend — React CRA build served by nginx, proxying /backend/ to api.
+  # Visiting http://localhost/ opens the React app; API calls to /backend/
+  # are forwarded to the api container on the same origin.
+  # -------------------------------------------------------------------------
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+    networks:
+      - rh_net
+
+volumes:
+  db_data:
+  book_pdfs:
+  handout_pdfs:
+  pending_pdfs:
+
+networks:
+  rh_net:
+    driver: bridge

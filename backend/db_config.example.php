@@ -1,7 +1,7 @@
 <?php
 return [
     'host' => 'localhost',
-    'dbname' => 'resources',
+    'dbname' => 'resourcehub',
     'username' => 'root',
     'password' => '',
 ];

@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import Navigate from "../component/Nav";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import Footer from "../component/Footer";
+import { apiClient } from "../api/client";
 
 function Signup() {
   const [user, setUser] = useState("");
@@ -11,6 +12,8 @@ function Signup() {
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+
+  const navigate = useNavigate();
 
   const handleInput = (e, type) => {
     setError("");
@@ -29,6 +32,7 @@ function Signup() {
         setPass2(val);
         break;
       default:
+        break;
     }
   };
 
@@ -66,31 +70,19 @@ function Signup() {
     setMsg("");
 
     try {
-      const response = await fetch("http://localhost/loginphp/signup.php", {
-        method: "POST",
-        headers: { 
-          "Content-Type": "application/json",
-          "Accept": "application/json"
-        },
-        body: JSON.stringify({
-          user: user,
-          email: email,
-          password: pass1,
-          confirm_password: pass2
-        }),
+      const data = await apiClient.post("signup.php", {
+        user: user,
+        email: email,
+        password: pass1,
+        confirm_password: pass2,
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.result || "Registration failed");
-      }
 
       setMsg(data.result || "Signup successful!");
       setUser("");
       setEmail("");
       setPass1("");
       setPass2("");
+      navigate("/login");
     } catch (err) {
       setError(err.message || "An error occurred. Please try again.");
       console.error("Signup error:", err);

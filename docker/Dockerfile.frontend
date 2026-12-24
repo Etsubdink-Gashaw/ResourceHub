@@ -1,0 +1,40 @@
+# ResourceHub Frontend — multi-stage build
+#
+# Stage 1 (build): installs dependencies and runs `npm run build`.
+# Stage 2 (serve): copies the static output into an nginx image.
+#
+# REACT_APP_API_BASE is set to /backend so all API calls go through the
+# nginx proxy defined in docker/nginx.conf — same origin, no CORS needed.
+
+FROM node:20-alpine AS build
+
+WORKDIR /app
+
+# Copy manifests first to exploit Docker layer caching.
+COPY frontend/package.json frontend/package-lock.json ./
+
+RUN npm ci --no-audit --no-fund
+
+# Copy remaining source (node_modules excluded via .dockerignore).
+COPY frontend/ ./
+
+# CRA needs DISABLE_ESLINT_PLUGIN because react-app/jest triggers an
+# "unknown environment key" error with the installed eslint version.
+ENV REACT_APP_API_BASE=/backend \
+    DISABLE_ESLINT_PLUGIN=true \
+    CI=false
+
+RUN npm run build
+
+# ---------------------------------------------------------------------------
+
+FROM nginx:1.27-alpine AS serve
+
+# Custom nginx config: React routing + reverse proxy to the API container.
+COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+
+# Static build output
+COPY --from=build /app/build /usr/share/nginx/html
+
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]

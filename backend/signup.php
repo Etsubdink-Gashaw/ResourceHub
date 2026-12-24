@@ -1,99 +1,33 @@
 <?php
-// Enable error reporting
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
+/**
+ * Endpoint adapter — POST /backend/signup.php
+ *
+ * Thin controller delegating to the Identity & Access component's
+ * AuthService::signup. Keeps the original response shape ({result}).
+ */
+require_once __DIR__ . '/components/common/autoload.php';
 
-// Handle CORS
-header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Methods: POST, OPTIONS");
-header("Access-Control-Allow-Headers: Content-Type");
-header("Content-Type: application/json; charset=UTF-8");
+RH_Http::cors();
+RH_Http::preflight();
+RH_Http::requireMethod('POST');
 
-// Handle preflight request
-if ($_SERVER['REQUEST_METHOD'] == 'OPTIONS') {
-    http_response_code(200);
-    exit();
+$data = RH_Http::jsonBody();
+
+$username = isset($data['user']) ? $data['user'] : '';
+$email    = isset($data['email']) ? $data['email'] : '';
+$password = isset($data['password']) ? $data['password'] : '';
+$confirm = isset($data['confirm_password']) ? $data['confirm_password'] : '';
+
+if ($username === '' || $email === '' || $password === '' || $confirm === '') {
+    RH_Http::json(['result' => 'All fields are required'], 400);
 }
 
-// Connect to database
-$db = require __DIR__ . '/db_config.php';
-$conn = new mysqli($db['host'], $db['username'], $db['password'], $db['dbname']);
+$signup = AuthService::signup($username, $email, $password, $confirm);
 
-if ($conn->connect_error) {
-    http_response_code(500);
-    echo json_encode(["result" => "Database connection failed: " . $conn->connect_error]);
-    exit();
+if (!$signup['ok']) {
+    // 409 for duplicates, 400 for validation problems.
+    $duplicate = in_array($signup['error'], ['Email already registered', 'Username already taken'], true);
+    RH_Http::json(['result' => $signup['error']], $duplicate ? 409 : 400);
 }
 
-// Get input data
-$json = file_get_contents('php://input');
-$data = json_decode($json);
-
-if (!$data) {
-    http_response_code(400);
-    echo json_encode(["result" => "Invalid input data"]);
-    exit();
-}
-
-// Validate required fields
-if (
-    empty($data->user) || 
-    empty($data->email) || 
-    empty($data->password) || 
-    empty($data->confirm_password)
-) {
-    http_response_code(400);
-    echo json_encode(["result" => "All fields are required"]);
-    exit();
-}
-
-$user = $conn->real_escape_string(trim($data->user));
-$email = $conn->real_escape_string(trim($data->email));
-$password = $data->password;
-$confirm_password = $data->confirm_password;
-
-// Validate email format
-if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    http_response_code(400);
-    echo json_encode(["result" => "Invalid email format"]);
-    exit();
-}
-
-// Validate password match
-if ($password !== $confirm_password) {
-    http_response_code(400);
-    echo json_encode(["result" => "Passwords do not match"]);
-    exit();
-}
-
-// Check if email exists
-$stmt = $conn->prepare("SELECT id FROM login WHERE email = ?");
-$stmt->bind_param("s", $email);
-$stmt->execute();
-$stmt->store_result();
-
-if ($stmt->num_rows > 0) {
-    http_response_code(409);
-    echo json_encode(["result" => "Email already registered"]);
-    $stmt->close();
-    exit();
-}
-$stmt->close();
-
-// Hash password and insert
-$hashed_password = password_hash($password, PASSWORD_DEFAULT);
-$stmt = $conn->prepare("INSERT INTO login (username, email, password) VALUES (?, ?, ?)");
-$stmt->bind_param("sss", $user, $email, $hashed_password);
-
-if ($stmt->execute()) {
-    http_response_code(201);
-    echo json_encode(["result" => "Signup successful"]);
-} else {
-    http_response_code(500);
-    echo json_encode(["result" => "Registration failed: " . $stmt->error]);
-}
-
-$stmt->close();
-$conn->close();
-?>
+RH_Http::json(['result' => 'Signup successful'], 201);

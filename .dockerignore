@@ -1,0 +1,25 @@
+# Node
+frontend/node_modules/
+frontend/build/
+
+# PHP secrets (never in image)
+backend/db_config.php
+
+# PDF files (operator-managed, not versioned)
+backend/Bookscollection/bigBooks/**
+backend/Bookscollection/handouts/**
+backend/Bookscollection/pending/**
+
+# Local XAMPP debug and request logs
+backend/*.log
+backend/request_log.txt
+backend/request.log
+
+# Git and IDE
+.git/
+.kiro/
+.gitignore
+
+# OS
+.DS_Store
+Thumbs.db

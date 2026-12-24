@@ -1,27 +1,45 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Download } from "lucide-react";
 import Navigate from "../Nav";
 import Footer from "../Footer";
+import { API_BASE } from "../../api/client";
+import { fetchCoursesByYear } from "../../api/catalog";
 
 const yearTabs = [
-  { label: "Second Year", path: "/BooksSecondYear" },
-  { label: "Third Year", path: "/BooksThirdYear" },
-  { label: "Fourth Year", path: "/BooksFourthYear" },
-  { label: "Fifth Year", path: "/BooksFifthYear" },
+  { label: "Second Year", path: "/BooksSecondYear", year: 2 },
+  { label: "Third Year", path: "/BooksThirdYear", year: 3 },
+  { label: "Fourth Year", path: "/BooksFourthYear", year: 4 },
+  { label: "Fifth Year", path: "/BooksFifthYear", year: 5 },
 ];
 
+const icons = ["📚", "📘", "📗", "📕", "🧾", "🗂️"];
+
 /**
- * Shared layout for year-specific Books pages, rendering header navigation,
- * year switcher tabs, and responsive semester course grids.
+ * Shared layout for year-specific Books pages. Semester course lists are
+ * fetched from the backend Academic Catalog instead of being hardcoded,
+ * and downloads go through the configured API base.
  */
-const BooksYearLayout = ({
-  yearLabel,
-  currentPath,
-  handoutsPath,
-  firstSemesterCourses,
-  secondSemesterCourses,
-}) => {
+const BooksYearLayout = ({ yearLabel, year, currentPath, handoutsPath }) => {
+  const [semesters, setSemesters] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setSemesters(null);
+    setError("");
+    fetchCoursesByYear(year)
+      .then((blocks) => {
+        if (active) setSemesters(blocks);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Failed to load courses");
+      });
+    return () => {
+      active = false;
+    };
+  }, [year]);
+
   return (
     <div className="min-h-screen bg-gradient-to-b from-white to-gray-100 dark:from-gray-900 dark:to-gray-800 text-black dark:text-white transition-colors duration-300 flex flex-col">
       <Navigate />
@@ -75,8 +93,27 @@ const BooksYearLayout = ({
           </div>
         </div>
 
-        <SemesterSection title="First Semester" courses={firstSemesterCourses} />
-        <SemesterSection title="Second Semester" courses={secondSemesterCourses} />
+        {error && (
+          <p className="mb-8 text-red-500" role="alert">
+            {error}
+          </p>
+        )}
+        {!error && semesters === null && (
+          <p className="mb-8 text-gray-600 dark:text-gray-300">
+            Loading courses from the catalog...
+          </p>
+        )}
+        {semesters !== null &&
+          semesters.map((block) => (
+            <SemesterSection
+              key={block.semester}
+              title={`Semester ${block.semester}`}
+              courses={block.courses.map((course, index) => ({
+                title: course.name,
+                icon: icons[index % icons.length],
+              }))}
+            />
+          ))}
       </main>
 
       <Footer />
@@ -112,31 +149,22 @@ const CourseCard = ({ course }) => {
     setError("");
 
     try {
-      const requestData = {
-        course_name: course.title.trim(),
-      };
+      const result = await fetch(`${API_BASE}/pdf_files.php`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ course_name: course.title.trim() }),
+      }).then((response) => response.json());
 
-      const response = await fetch(
-        "http://localhost/GROUP4_IPII_PROJECT/backend/pdf_files.php",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-          body: JSON.stringify(requestData),
-        }
-      );
-
-      const result = await response.json();
-
-      if (!response.ok || result.error) {
-        throw new Error(result.error || "Request failed");
+      if (!result.download_url) {
+        throw new Error(result.error || "No resources found for this course");
       }
 
       window.location.href = result.download_url;
-    } catch (error) {
-      setError(error.message || "Download failed");
+    } catch (err) {
+      setError(err.message || "Download failed");
     } finally {
       setIsLoading(false);
     }
