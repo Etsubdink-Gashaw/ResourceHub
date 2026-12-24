@@ -28,3 +28,9 @@ All request and response bodies are JSON.
 | POST | `/logout.php` | Revoke the current bearer token |
 
 Passwords are never stored or returned in plain text. Only a SHA-256 hash of each access token is stored in the database.
+
+For protected requests, send the token in this header:
+
+```http
+Authorization: Bearer <access_token>
+```
