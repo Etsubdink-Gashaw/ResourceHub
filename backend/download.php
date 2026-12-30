@@ -37,7 +37,7 @@ try {
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
     );
 
-    $sql = 'SELECT file_path, file_name, year FROM books_table WHERE file_name = ?';
+    $sql = 'SELECT file_path, file_name, year FROM books_table WHERE file_name = ? AND status = \'approved\'';
     $params = [$file_name];
 
     if ($year !== '') {
