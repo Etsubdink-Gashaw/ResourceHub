@@ -1,13 +1,5 @@
 ﻿<?php
-session_start();
-
-$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-$allowed_origins = ['http://localhost:3000', 'http://127.0.0.1:3000'];
-if (in_array($origin, $allowed_origins, true)) {
-    header("Access-Control-Allow-Origin: $origin");
-    header("Access-Control-Allow-Credentials: true");
-}
-header("Access-Control-Allow-Methods: GET, OPTIONS");
+require_once __DIR__ . '/headers.php';
 error_reporting(E_ALL);
 ini_set('display_errors', 0);
 

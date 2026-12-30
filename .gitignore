@@ -24,3 +24,8 @@ frontend/node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+backend/*.log
+backend/request_log.txt
+backend/db_config.php
+backend/test_db.php

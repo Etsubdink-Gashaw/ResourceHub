@@ -1,4 +1,4 @@
-const API_BASE_URL = "https://resourcehub-copy.ethiodeploy.app";
+const API_BASE_URL = "https://resourcehub.ethiodeploy.app";
 
 export const API_ENDPOINTS = {
   login: `${API_BASE_URL}/login.php`,
