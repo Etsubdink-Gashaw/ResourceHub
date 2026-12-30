@@ -4,7 +4,12 @@
 // Origins here must exactly match the origins the frontend is served from,
 // because responses rely on Access-Control-Allow-Credentials.
 
-$rh_allowed_origins = ['https://resource-hub-dn9t.vercel.app', 'http://localhost:3000', 'http://127.0.0.1:3000'];
+$rh_allowed_origins = [
+    'https://resource-hub-pink.vercel.app',
+    'https://resource-hub-dn9t.vercel.app',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+];
 
 $rh_origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 if (in_array($rh_origin, $rh_allowed_origins, true)) {

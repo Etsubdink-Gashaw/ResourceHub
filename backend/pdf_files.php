@@ -61,7 +61,7 @@ if ($method === 'GET') {
         rh_json_error(400, 'Invalid year');
     }
 
-    $sql = 'SELECT id, file_name, file_path, year, course_name, file_size FROM books_table WHERE 1=1';
+    $sql = 'SELECT id, file_name, file_path, year, course_name, file_size FROM books_table WHERE status = \'approved\'';
     $params = [];
 
     if ($year !== '') {
@@ -120,7 +120,7 @@ if ($year !== '' && !ctype_digit($year)) {
 try {
     $sql = "SELECT id, file_name, file_path, year, course_name, file_size
             FROM books_table
-            WHERE course_name LIKE ? ESCAPE '\\\\'";
+            WHERE course_name LIKE ? ESCAPE '\\\\' AND status = 'approved'";
     $params = [rh_like_term($courseName, true)];
 
     if ($year !== '') {
@@ -140,7 +140,7 @@ try {
             'download_url' => rh_book_download_path($row),
         ]);
     } else {
-        $courses = $conn->query('SELECT DISTINCT course_name FROM books_table ORDER BY course_name')->fetchAll(PDO::FETCH_COLUMN);
+        $courses = $conn->query('SELECT DISTINCT course_name FROM books_table WHERE status = \'approved\' ORDER BY course_name')->fetchAll(PDO::FETCH_COLUMN);
         http_response_code(404);
         echo json_encode([
             'error' => 'No resources found for: ' . $courseName,
