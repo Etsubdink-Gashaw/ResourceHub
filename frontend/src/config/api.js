@@ -13,6 +13,7 @@ export const API_ENDPOINTS = {
   adminUsers: `${API_BASE_URL}/admin_users.php`,
   adminBooks: `${API_BASE_URL}/admin_books.php`,
   adminHandouts: `${API_BASE_URL}/admin_handouts.php`,
+  adminCourses: `${API_BASE_URL}/admin_courses.php`,
   notifications: `${API_BASE_URL}/notifications.php`,
   notificationsUnreadCount: `${API_BASE_URL}/notifications_unread_count.php`,
   notificationsMarkRead: `${API_BASE_URL}/notifications_mark_read.php`,

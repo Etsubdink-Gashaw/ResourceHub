@@ -40,6 +40,20 @@ $counts = [
 
 $courses = [];
 $seen = [];
+// Real catalog first: the courses table is the source of truth for the curriculum.
+$catalog = $conn->query('SELECT c.id, c.name, c.year, c.semester FROM courses c JOIN departments d ON d.id = c.department_id');
+while ($row = $catalog->fetch_assoc()) {
+    $norm = strtolower(preg_replace('/[^a-z0-9]/', '', $row['name']));
+    $seen[$row['year'] . '|' . $norm] = true;
+    $courses[] = [
+        'id' => (int)$row['id'],
+        'course_name' => $row['name'],
+        'year' => (string)$row['year'],
+        'semester' => (int)$row['semester'],
+        'source' => 'catalog',
+    ];
+}
+// Keep resource-only course labels visible until they are mapped to catalog rows.
 $sql = "SELECT year, course_name FROM books_table WHERE status = 'approved' AND course_name IS NOT NULL AND TRIM(course_name) <> ''
         UNION
         SELECT year, course_name FROM handouts_table WHERE status = 'approved' AND course_name IS NOT NULL AND TRIM(course_name) <> ''";
@@ -52,9 +66,11 @@ while ($row = $res->fetch_assoc()) {
     $courses[] = [
         'course_name' => trim($row['course_name']),
         'year' => $row['year'] ? (string)$row['year'] : '',
+        'semester' => null,
+        'source' => 'resources',
     ];
 }
-usort($courses, fn($a, $b) => [$a['year'], strtolower($a['course_name'])] <=> [$b['year'], strtolower($b['course_name'])]);
+usort($courses, fn($a, $b) => [$a['year'], $a['semester'] ?? 0, strtolower($a['course_name'])] <=> [$b['year'], $b['semester'] ?? 0, strtolower($b['course_name'])]);
 $counts['courses'] = count($courses);
 
 $roleRows = $conn->query('SELECT role, COUNT(*) AS count FROM login GROUP BY role ORDER BY role');
@@ -64,7 +80,7 @@ while ($row = $roleRows->fetch_assoc()) {
 }
 
 $recentUsers = [];
-$stmt = $conn->prepare('SELECT id, username, email, role, status, created_at FROM login ORDER BY id DESC LIMIT 5');
+        $stmt = $conn->prepare('SELECT id, username, email, role, status, created_at FROM login ORDER BY id DESC LIMIT 5');
 $stmt->execute();
 $r = $stmt->get_result();
 while ($row = $r->fetch_assoc()) {
