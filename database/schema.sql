@@ -84,10 +84,30 @@ CREATE TABLE IF NOT EXISTS approval_decisions (
 
 CREATE TABLE IF NOT EXISTS notifications (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  user_id INT NOT NULL,
+  user_id INT DEFAULT NULL,
   message VARCHAR(500) NOT NULL,
+  type VARCHAR(50) DEFAULT NULL,
+  title VARCHAR(255) DEFAULT NULL,
+  link_url VARCHAR(500) DEFAULT NULL,
+  target_type VARCHAR(10) DEFAULT NULL,
+  target_year TINYINT DEFAULT NULL,
+  resource_kind VARCHAR(20) DEFAULT NULL,
+  resource_id INT DEFAULT NULL,
+  created_by INT DEFAULT NULL,
   is_read TINYINT(1) NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_user_read (user_id, is_read),
+  INDEX idx_resource (resource_kind, resource_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS notification_recipients (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  notification_id INT NOT NULL,
+  user_id INT NOT NULL,
+  is_read TINYINT(1) NOT NULL DEFAULT 0,
+  read_at DATETIME DEFAULT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_notification_user (notification_id, user_id),
   INDEX idx_user_read (user_id, is_read)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 

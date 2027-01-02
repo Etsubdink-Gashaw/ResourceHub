@@ -7,7 +7,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 
 if ($method === 'GET') {
     $q = trim((string)($_GET['q'] ?? ''));
-    $sql = 'SELECT id, username, email, role FROM login';
+    $sql = 'SELECT id, username, email, role, status, created_at FROM login';
     $params = [];
     $types = '';
     if ($q !== '') {
@@ -28,6 +28,8 @@ if ($method === 'GET') {
             'username' => $row['username'],
             'email' => $row['email'],
             'role' => $row['role'],
+            'status' => $row['status'],
+            'created_at' => $row['created_at'],
         ];
     }
     $stmt->close();

@@ -93,6 +93,14 @@ function admin_validate_course($value) {
     return preg_replace('/\s+/', ' ', $value);
 }
 
+function admin_validate_status($value) {
+    $value = trim((string)$value);
+    if (!in_array($value, ['approved', 'pending', 'rejected'], true)) {
+        admin_json(400, ['error' => 'Status must be approved, pending, or rejected']);
+    }
+    return $value;
+}
+
 function admin_validate_chapter($value) {
     if ($value === null || $value === '') return null;
     if (!ctype_digit((string)$value) || (int)$value < 1 || (int)$value > 999) {
@@ -191,6 +199,8 @@ function admin_resource_payload(array $row, $collection) {
         'year' => $row['year'] !== null ? (string)$row['year'] : '',
         'course_name' => $row['course_name'] !== null ? (string)$row['course_name'] : '',
         'file_size' => (float)$row['file_size'],
+        'status' => (string)($row['status'] ?? 'approved'),
+        'downloads' => (int)($row['download_count'] ?? 0),
         'available' => $available,
     ];
     if ($collection === 'handouts') {
@@ -200,7 +210,7 @@ function admin_resource_payload(array $row, $collection) {
 }
 
 function admin_get_resource($conn, $table, $id) {
-    $stmt = $conn->prepare("SELECT id, file_name, file_path, year, course_name, file_size" . ($table === 'handouts_table' ? ', chapter' : '') . " FROM `$table` WHERE id = ? LIMIT 1");
+    $stmt = $conn->prepare("SELECT id, file_name, file_path, year, course_name, file_size, status, download_count, created_at" . ($table === 'handouts_table' ? ', chapter' : '') . " FROM `$table` WHERE id = ? LIMIT 1");
     $stmt->bind_param('i', $id);
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
@@ -226,7 +236,7 @@ function admin_list_resources($conn, $table, $collection) {
         $params[] = admin_validate_year($year);
         $types .= 's';
     }
-    $sql = "SELECT id, file_name, file_path, year, course_name, file_size" . ($table === 'handouts_table' ? ', chapter' : '') . " FROM `$table`";
+    $sql = "SELECT id, file_name, file_path, year, course_name, file_size, status, download_count, created_at" . ($table === 'handouts_table' ? ', chapter' : '') . " FROM `$table`";
     if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
     $sql .= ' ORDER BY year ASC, course_name ASC, file_name ASC';
     $stmt = $conn->prepare($sql);

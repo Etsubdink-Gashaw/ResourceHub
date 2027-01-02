@@ -25,7 +25,12 @@ function rh_config() {
             'jwt_secret'      => $secret,
             'token_ttl'       => 3600,
             // CORS allowlist: add production origins here.
-            'allowed_origins' => ['http://localhost:3000', 'http://localhost'],
+            'allowed_origins' => [
+            'https://resource-hub-pink.vercel.app',
+            'https://resource-hub-dn9t.vercel.app',
+            'http://localhost:3000',
+            'http://localhost',
+        ],
         ];
     }
 

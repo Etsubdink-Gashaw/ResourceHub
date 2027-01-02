@@ -20,6 +20,7 @@ function admin_handle_update($conn, $data, $table, $collection) {
     $fileName = $existing['file_name'];
     $filePath = $existing['file_path'];
     $fileSize = (float)$existing['file_size'];
+    $status = array_key_exists('status', $data) ? admin_validate_status($data['status']) : (string)($existing['status'] ?? 'approved');
 
     if (!empty($_FILES['pdf'])) {
         $upload = admin_upload_pdf('pdf', $collection);
@@ -29,8 +30,8 @@ function admin_handle_update($conn, $data, $table, $collection) {
         admin_delete_stored_file($existing['file_path'], $existing['file_name'], $collection);
     }
 
-    $stmt = $conn->prepare('UPDATE handouts_table SET year = ?, course_name = ?, chapter = ?, file_name = ?, file_path = ?, file_size = ? WHERE id = ?');
-    $stmt->bind_param('ssissdi', $year, $course, $chapter, $fileName, $filePath, $fileSize, $id);
+    $stmt = $conn->prepare('UPDATE handouts_table SET year = ?, course_name = ?, chapter = ?, file_name = ?, file_path = ?, file_size = ?, status = ? WHERE id = ?');
+    $stmt->bind_param('ssissdsi', $year, $course, $chapter, $fileName, $filePath, $fileSize, $status, $id);
     if (!$stmt->execute()) admin_json(500, ['error' => 'Failed to update handout record']);
     $stmt->close();
     admin_json(200, ['success' => true, 'handout' => admin_resource_payload(admin_get_resource($conn, $table, $id), $collection)]);
@@ -50,7 +51,7 @@ if ($method === 'POST') {
     $course = admin_validate_course($_POST['course_name'] ?? '');
     $chapter = admin_validate_chapter($_POST['chapter'] ?? null);
 
-    $stmt = $conn->prepare('INSERT INTO handouts_table (file_name, file_path, year, course_name, chapter, file_size) VALUES (?, ?, ?, ?, ?, ?)');
+    $stmt = $conn->prepare("INSERT INTO handouts_table (file_name, file_path, year, course_name, chapter, file_size, status) VALUES (?, ?, ?, ?, ?, ?, 'approved')");
     $stmt->bind_param('ssssid', $upload['file_name'], $upload['file_path'], $year, $course, $chapter, $upload['file_size']);
     if (!$stmt->execute()) {
         @unlink($upload['absolute_path']);

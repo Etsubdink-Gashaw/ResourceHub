@@ -1,16 +1,12 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Search as SearchIcon } from "lucide-react";
 import { API_ENDPOINTS } from "../../config/api";
 import { adminFetch } from "./adminApi";
 
-const fallbackUsers = [
-  { id: "sample-1", username: "Selamawit Bekele", email: "selam.bekele@se-hub.edu", year: "Third Year", role: "student", status: "Active" },
-  { id: "sample-2", username: "Yohannes Tadesse", email: "yohannes.t@se-hub.edu", year: "Faculty", role: "instructor", status: "Active" },
-  { id: "sample-3", username: "Hanna Girma", email: "hanna.girma@se-hub.edu", year: "Second Year", role: "student", status: "Pending" },
-];
+const roleLabel = { student: "Student", contributor: "Contributor", admin: "Admin", instructor: "Instructor" };
 
 const AdminUsers = () => {
-  const [users, setUsers] = useState(fallbackUsers);
+  const [users, setUsers] = useState([]);
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState("all");
   const [notice, setNotice] = useState("");
@@ -20,7 +16,7 @@ const AdminUsers = () => {
     try {
       const url = search.trim() ? `${API_ENDPOINTS.adminUsers}?q=${encodeURIComponent(search.trim())}` : API_ENDPOINTS.adminUsers;
       const data = await adminFetch(url);
-      if (data.users?.length) setUsers(data.users.map((user) => ({ ...user, status: "Active", year: user.year || "Faculty" })));
+      setUsers(Array.isArray(data.users) ? data.users : []);
     } catch (err) { setError(err.message); }
   }, []);
 
@@ -29,17 +25,28 @@ const AdminUsers = () => {
     return () => clearTimeout(timer);
   }, [query, loadUsers]);
 
+  const counts = useMemo(() => ({
+    all: users.length,
+    students: users.filter((user) => user.role === "student").length,
+    contributors: users.filter((user) => user.role === "contributor").length,
+    admins: users.filter((user) => user.role === "admin").length,
+    inactive: users.filter((user) => user.status === "inactive").length,
+  }), [users]);
+
   const visibleUsers = users.filter((user) => {
-    const matchesTab = tab === "all" || (tab === "students" && user.role === "student") || (tab === "instructors" && user.role === "instructor") || (tab === "admins" && user.role === "admin");
+    const matchesTab = tab === "all"
+      || (tab === "students" && user.role === "student")
+      || (tab === "contributors" && user.role === "contributor")
+      || (tab === "admins" && user.role === "admin");
     const term = query.trim().toLowerCase();
     return matchesTab && (!term || `${user.username} ${user.email}`.toLowerCase().includes(term));
   });
 
-  const changeRole = async (user, nextRole = (user.role === "admin" ? "student" : "admin")) => {
-    if (String(user.id).startsWith("sample")) { setNotice(`${user.username}'s role updated.`); return; }
+  const changeRole = async (user) => {
+    const nextRole = user.role === "admin" ? "student" : "admin";
     try {
       await adminFetch(API_ENDPOINTS.adminUsers, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: user.id, role: nextRole }) });
-      setNotice(`Updated ${user.username}'s role.`);
+      setNotice(`Updated ${user.username}'s role to ${nextRole}.`);
       loadUsers(query);
     } catch (err) { setError(err.message); }
   };
@@ -56,22 +63,25 @@ const AdminUsers = () => {
 
       {(notice || error) && <p className={`admin-notice ${error ? "admin-error" : ""}`}>{error || notice}</p>}
       <div className="admin-users-head"><div className="admin-users-tabs">
-        {[['all', 'All Users (1,248)'], ['students', 'Students'], ['instructors', 'Instructors'], ['admins', 'Admins']].map(([key, label]) => <button key={key} type="button" className={`admin-filter ${tab === key ? "is-active" : ""}`} onClick={() => setTab(key)}>{label}</button>)}
-      </div><span className="admin-users-awaiting">14 accounts awaiting verification</span></div>
+        {[['all', `All Users (${counts.all})`], ['students', `Students (${counts.students})`], ['contributors', `Contributors (${counts.contributors})`], ['admins', `Admins (${counts.admins})`]].map(([key, label]) => <button key={key} type="button" className={`admin-filter ${tab === key ? "is-active" : ""}`} onClick={() => setTab(key)}>{label}</button>)}
+      </div><span className="admin-users-awaiting">{counts.inactive} inactive account{counts.inactive === 1 ? "" : "s"}</span></div>
 
       <div className="admin-panel admin-user-table">
         <table className="admin-table">
-          <thead><tr><th>User</th><th>Academic year</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>{visibleUsers.map((user) => {
-            const pending = user.status === "Pending";
-            return <tr key={user.id}>
+          <thead><tr><th>User</th><th>Joined</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            {visibleUsers.map((user) => {
+              const inactive = user.status === "inactive";
+              return <tr key={user.id}>
               <td><strong>{user.username}</strong><small>{user.email}</small></td>
-              <td>{user.year || "Faculty"}</td>
-              <td><span className={`admin-badge ${user.role === "student" ? "" : "green"}`}>{user.role === "instructor" ? "Instructor" : user.role === "admin" ? "Admin" : "Student"}</span></td>
-              <td><span className={`admin-badge ${pending ? "pending" : "green"}`}>{pending ? "Pending" : "Active"}</span></td>
-              <td>{pending ? <button type="button" className="admin-user-action approve" onClick={() => changeRole(user, "student")}>Approve</button> : <button type="button" className="admin-user-action" onClick={() => changeRole(user)}>{user.role === "admin" ? "Edit Role" : "Edit Role"}</button>}</td>
+              <td className="nowrap">{user.created_at ? String(user.created_at).slice(0, 10) : "—"}</td>
+              <td><span className={`admin-badge ${user.role === "student" ? "" : "green"}`}>{roleLabel[user.role] || user.role}</span></td>
+              <td><span className={`admin-badge ${inactive ? "" : "green"}`}>{inactive ? "Inactive" : "Active"}</span></td>
+              <td><button type="button" className="admin-user-action" onClick={() => changeRole(user)}>{user.role === "admin" ? "Revoke Admin" : "Make Admin"}</button></td>
             </tr>;
-          })}</tbody>
+            })}
+            {!visibleUsers.length && <tr><td colSpan={5}>No users match this view.</td></tr>}
+          </tbody>
         </table>
       </div>
     </div>

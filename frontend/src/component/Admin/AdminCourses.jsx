@@ -109,7 +109,7 @@ const AdminCourses = () => {
               <SearchIcon size={12} />
               <input className="admin-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter courses..." aria-label="Filter courses" />
             </label>
-            {["", "2", "3", "4", "5"].map((year) => <button key={year || "all"} type="button" className={`admin-filter ${yearFilter === year ? "is-active" : ""}`} onClick={() => setYearFilter(year)}>{year ? yearName[year] : "All (47)"}</button>)}
+            {["", "2", "3", "4", "5"].map((year) => <button key={year || "all"} type="button" className={`admin-filter ${yearFilter === year ? "is-active" : ""}`} onClick={() => setYearFilter(year)}>{year ? yearName[year] : `All (${courses.length})`}</button>)}
           </div>
           <div className="admin-panel admin-course-table">
             <table className="admin-table">
@@ -119,7 +119,7 @@ const AdminCourses = () => {
                   const counts = resourceCounts(course);
                   return <tr key={`${course.year}-${course.course_name}`}>
                     <td className="admin-course-name">{course.course_name}</td>
-                    <td>{yearName[course.year] || `Year ${course.year || "—"}`}<small>Sem 1</small></td>
+                    <td>{yearName[course.year] || `Year ${course.year || "—"}`}<small>{course.semester ? `Sem ${course.semester}` : "—"}</small></td>
                     <td>{counts.books + counts.handouts || "—"} <small>{counts.books} books&nbsp; · &nbsp;{counts.handouts} handouts</small></td>
                     <td className="nowrap"><button type="button" className="admin-action" onClick={() => openEdit(course)} aria-label={`Edit ${course.course_name}`}><Pencil size={13} /></button><button type="button" className="admin-action delete" onClick={() => removeCourse(course)} aria-label={`Delete ${course.course_name}`}><Trash2 size={13} /></button></td>
                   </tr>;

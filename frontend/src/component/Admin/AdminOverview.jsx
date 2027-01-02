@@ -4,25 +4,20 @@ import { API_ENDPOINTS } from "../../config/api";
 import { adminFetch } from "./adminApi";
 
 const fallback = {
-  admin: { username: "David Abebe" },
-  counts: { courses: 47, handouts: 184, books: 92, users: 1248 },
-  courses: [
-    { year: "2", course_name: "Second Year" },
-    { year: "3", course_name: "Third Year" },
-    { year: "4", course_name: "Fourth Year" },
-    { year: "5", course_name: "Fifth Year" },
-  ],
+  admin: { username: "" },
+  counts: { courses: 0, handouts: 0, books: 0, users: 0, active_users: 0, admins: 0, pending: 0, rejected: 0, downloads: 0 },
+  courses: [],
   recent_users: [],
+  recent_uploads: [],
 };
 
-const recentUploads = [
-  ["Chapter 4: Graph Traversals", "Data Structure and Algorithms", "Handout", "2h ago"],
-  ["Clean Architecture (3rd Ed.)", "Software Component Design", "Book", "Yesterday"],
-  ["Lab 3: Relational Algebra", "Database system", "Assignment", "2d ago"],
-  ["OSI & TCP/IP Lecture Notes", "Data communication and computer networks", "Handout", "3d ago"],
-];
-
 const yearName = { "1": "First Year", "2": "Second Year", "3": "Third Year", "4": "Fourth Year", "5": "Fifth Year" };
+
+const formatWhen = (value) => {
+  if (!value) return "—";
+  const date = new Date(String(value).replace(" ", "T"));
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+};
 
 const AdminOverview = ({ onSelectSection }) => {
   const [data, setData] = useState(fallback);
@@ -31,15 +26,20 @@ const AdminOverview = ({ onSelectSection }) => {
     let active = true;
     adminFetch(API_ENDPOINTS.adminOverview)
       .then((result) => { if (active) setData({ ...fallback, ...result, counts: { ...fallback.counts, ...(result.counts || {}) } }); })
-      .catch(() => { /* The preview data keeps the console useful while the API is offline. */ });
+      .catch(() => { /* keep zeros visible so gaps are obvious rather than masked */ });
     return () => { active = false; };
   }, []);
 
+  const uploads = Array.isArray(data.recent_uploads) ? data.recent_uploads : [];
+
   const coursesByYear = useMemo(() => {
-    const source = data.courses?.length ? data.courses : fallback.courses;
-    return ["2", "3", "4", "5"].map((year) => ({
+    const source = Array.isArray(data.courses) ? data.courses : [];
+    const years = [...new Set([...source.map((course) => String(course.year || "")), "2", "3", "4", "5"])]
+      .filter(Boolean)
+      .sort();
+    return years.map((year) => ({
       year,
-      count: source.filter((course) => String(course.year || "") === year).length || (year === "2" ? 11 : year === "3" ? 10 : year === "4" ? 14 : 12),
+      count: source.filter((course) => String(course.year || "") === year).length,
     }));
   }, [data.courses]);
 
@@ -57,10 +57,10 @@ const AdminOverview = ({ onSelectSection }) => {
       </div>
 
       <div className="admin-stat-grid">
-        <Stat label="TOTAL COURSES" value={data.counts?.courses ?? 0} delta="+ academic years" icon={<GraduationCap size={13} />} />
-        <Stat label="HANDOUTS UPLOADED" value={data.counts?.handouts ?? 0} delta="+12 this week" icon={<FileText size={13} />} iconClass="blue" />
-        <Stat label="BOOKS & LINKS" value={data.counts?.books ?? 0} delta="PDF & referral links" icon={<BookOpen size={13} />} iconClass="mint" />
-        <Stat label="ACTIVE STUDENTS" value={data.counts?.users ?? 0} delta="14 pending" icon={<Users size={13} />} />
+        <Stat label="TOTAL COURSES" value={data.counts?.courses ?? 0} delta="published catalog" icon={<GraduationCap size={13} />} />
+        <Stat label="HANDOUTS PUBLISHED" value={data.counts?.handouts ?? 0} delta={`${Number(data.counts?.pending ?? 0)} awaiting review`} icon={<FileText size={13} />} iconClass="blue" />
+        <Stat label="BOOKS PUBLISHED" value={data.counts?.books ?? 0} delta={`${Number(data.counts?.downloads ?? 0).toLocaleString()} total downloads`} icon={<BookOpen size={13} />} iconClass="mint" />
+        <Stat label="TOTAL USERS" value={data.counts?.users ?? 0} delta={`${Number(data.counts?.active_users ?? 0)} active · ${Number(data.counts?.admins ?? 0)} admin(s)`} icon={<Users size={13} />} />
       </div>
 
       <div className="admin-overview-lower">
@@ -71,15 +71,19 @@ const AdminOverview = ({ onSelectSection }) => {
           </div>
           <div className="admin-panel admin-table-panel">
             <table className="admin-table">
-              <thead><tr><th>Resource title</th><th>Course</th><th>Type</th><th>Uploaded</th></tr></thead>
-              <tbody>{recentUploads.map(([title, course, type, uploaded]) => (
-                <tr key={title}>
-                  <td><strong>{title}</strong></td>
-                  <td>{course}</td>
-                  <td><span className={`admin-badge ${type === "Book" ? "green" : ""}`}>{type}</span></td>
-                  <td className="nowrap">{uploaded}</td>
-                </tr>
-              ))}</tbody>
+              <thead><tr><th>Resource title</th><th>Course</th><th>Type</th><th>Status</th><th>Uploaded</th></tr></thead>
+              <tbody>
+                {uploads.map((item) => (
+                  <tr key={`${item.type}-${item.file_name}`}>
+                    <td><strong>{item.file_name}</strong></td>
+                    <td>{item.course_name || "—"}</td>
+                    <td><span className={`admin-badge ${item.type === "Book" ? "green" : ""}`}>{item.type}</span></td>
+                    <td><span className={`admin-badge ${item.status === "approved" ? "green" : item.status === "rejected" ? "" : "pending"}`}>{item.status || "—"}</span></td>
+                    <td className="nowrap">{formatWhen(item.created_at)}</td>
+                  </tr>
+                ))}
+                {!uploads.length && <tr><td colSpan={5}>No resources uploaded yet.</td></tr>}
+              </tbody>
             </table>
           </div>
         </section>
@@ -88,7 +92,7 @@ const AdminOverview = ({ onSelectSection }) => {
           <div className="admin-section-title"><h2>Courses by Year</h2></div>
           <div className="admin-panel admin-curriculum">
             <ul className="admin-curriculum-list">
-              {coursesByYear.map(({ year, count }) => <li key={year}>{yearName[year]} <span>{count} courses</span></li>)}
+              {coursesByYear.map(({ year, count }) => <li key={year}>{yearName[year] || `Year ${year}`} <span>{count} course{count === 1 ? "" : "s"}</span></li>)}
             </ul>
             <button type="button" className="admin-button secondary" onClick={() => onSelectSection("courses")}>Manage Curriculum <ArrowRight size={12} /></button>
           </div>
